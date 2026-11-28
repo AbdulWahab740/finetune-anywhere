@@ -1,129 +1,421 @@
-# finetune-anywhere
+# AuditQwen-4B
 
-Fine-tune a small open model and run it on your own machine. Colab, Kaggle, NVIDIA, Mac, CPU, or cloud GPU.
+### Evidence-grounded enterprise RAG with small language models
 
-**2/10 → 7/10 exact matches in 80 seconds of training on a Colab T4.** The JSON extractor learned from 40 examples and was evaluated on 10 held-out requests.
+AuditQwen-4B is an experimental, fine-tuned Qwen3-4B model designed to make more reliable decisions when answering questions from enterprise documents.
 
-> Please supply a dozen insulated lunch bags for the field team. Delivery next week is fine.
+Instead of simply generating an answer, AuditQwen follows a three-way decision framework:
 
-**Before**
-```json
-{"item": "lunch bags", "quantity": null, "priority": "normal"}
+- **ANSWER** — Answer using claims supported by retrieved evidence.
+- **ABSTAIN** — Decline to answer when the available evidence is insufficient.
+- **CONFLICT** — Identify genuine contradictions between applicable documents.
+
+The project combines supervised fine-tuning (SFT), Group Relative Policy Optimization (GRPO), structured JSON generation, and a retrieval-augmented generation (RAG) pipeline.
+
+**Built for the Qwen Local Hackathon 2026.**
+
+---
+
+## The problem
+
+Enterprise RAG systems can retrieve relevant documents and still produce unreliable answers.
+
+Common failure modes include:
+
+- Generating claims that are not supported by retrieved documents.
+- Attaching citations that do not actually support the associated claims.
+- Answering questions when the evidence is incomplete.
+- Failing to distinguish missing information from contradictory information.
+- Treating documents with different scopes or effective dates as genuine conflicts.
+
+AuditQwen investigates whether a small language model can learn to make these decisions more reliably.
+
+## How AuditQwen works
+
+The model receives retrieved evidence chunks and a question. It must decide whether the evidence supports an answer, is insufficient, or contains an unresolved conflict.
+
+### Example: Supported answer
+
+**Retrieved context**
+
+```text
+[C1] The standard reimbursement limit is PKR 15,000.
+[C2] Reimbursement claims must be submitted within 30 days.
 ```
 
-**After**
+**Question**
+
+What is the standard reimbursement limit?
+
+**AuditQwen**
+
 ```json
-{"item": "insulated lunch bags", "quantity": 12, "priority": "normal"}
+{
+  "status": "ANSWER",
+  "claims": [
+    {
+      "text": "The standard reimbursement limit is PKR 15,000.",
+      "citations": ["C1"]
+    }
+  ],
+  "missing_info": null
+}
 ```
 
-[See all ten real before/after answers, settings and remaining errors](recipes/json-extractor/results/2026-11-21-t4/).
+### Example: Insufficient evidence
 
-[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![GitHub stars](https://img.shields.io/github/stars/junaiddshaukat/finetune-anywhere)](https://github.com/junaiddshaukat/finetune-anywhere/stargazers)
-[![Contributors](https://img.shields.io/github/contributors/junaiddshaukat/finetune-anywhere)](https://github.com/junaiddshaukat/finetune-anywhere/graphs/contributors)
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/junaiddshaukat/finetune-anywhere/blob/main/paths/colab/finetune_unsloth_colab.ipynb)
-[![Open in Kaggle](https://img.shields.io/badge/Open_in-Kaggle-20BEFF)](https://www.kaggle.com/kernels/welcome?src=https://raw.githubusercontent.com/junaiddshaukat/finetune-anywhere/main/paths/kaggle/finetune_unsloth_kaggle.ipynb)
+**Retrieved context**
 
-## Hackathon participants: start here
+```text
+[C1] Employees must submit reimbursement claims within 30 days.
+```
 
-Start with [Colab and the JSON extractor](paths/colab/): choose a T4 GPU, keep the default recipe, and run the cells in order. Download your evidence ZIP and GGUF, then follow the local inference instructions. After the first run, use the final notebook section to train on your own data.
+**Question**
 
-Read the [event rules and submission steps](showcase/qwen-local-hackathon-2026/).
+What is the maximum reimbursement amount?
 
-## Pick your path
+**AuditQwen**
 
-| Your hardware | Start here | Tool | Plan for |
-| --- | --- | --- | --- |
-| No GPU, free notebook | [Colab](paths/colab/) | Unsloth | An afternoon |
-| Kaggle account | [Kaggle](paths/kaggle/) | Unsloth | An afternoon |
-| NVIDIA on Linux or Windows/WSL | [Your GPU](paths/nvidia-gpu/) | Unsloth | An afternoon including setup |
-| Apple Silicon Mac | [Mac](paths/apple-silicon/) | MLX-LM | An afternoon including downloads |
-| CPU laptop | [Cloud training, local inference](paths/cpu-only/) | Ollama or llama.cpp | An afternoon plus cloud training |
-| Rented GPU | [Cloud GPU](paths/cloud-gpu/) | Unsloth | Setup plus training; stop billing afterward |
+```json
+{
+  "status": "ABSTAIN",
+  "claims": [],
+  "missing_info": "The supplied context does not specify a maximum reimbursement amount."
+}
+```
 
-[Start here](guides/00-start-here.md) if these tools are new to you. The defaults are Apache-2.0 Qwen3 text models.
+### Example: Genuine conflict
 
-## The seven steps
+**Retrieved context**
 
-1. [Pick a model](guides/01-pick-a-model.md). Start small enough to iterate.
-2. [Make a dataset](guides/02-make-a-dataset.md). Teach one task with clean examples.
-3. [Train](guides/03-train.md). Save a small LoRA adapter.
-4. [Evaluate](guides/04-evaluate.md). Compare against the base on unseen prompts.
-5. [Quantize](guides/05-quantize.md). Make the model smaller.
-6. [Run locally](guides/06-run-locally.md). Use your laptop or a local API.
-7. [Share](guides/07-share-your-model.md). Publish the model, evidence and instructions.
+```text
+[C1] The reimbursement limit is PKR 15,000.
+[C2] The reimbursement limit is PKR 20,000.
+```
 
-## Will it run on my machine?
+**Question**
 
-Weights only, in decimal GB. Parameter counts come from the [model registry](configs/models.yaml).
+What is the reimbursement limit?
 
-| Alias | Parameters | 16 bit | 8 bit | 4 bit |
-| --- | ---: | ---: | ---: | ---: |
-| tiny | 0.6B | 1.20 GB | 0.60 GB | 0.33 GB |
-| starter | 1.7B | 3.40 GB | 1.70 GB | 0.94 GB |
-| larger | 4.0B | 8.00 GB | 4.00 GB | 2.20 GB |
+**AuditQwen**
 
-Formula: parameters × bytes per parameter. Use 2 bytes for 16 bit, 1 for 8 bit, about 0.55 for 4 bit including quantization metadata. Context adds KV cache. Runtime, activations and the operating system need more memory. Training needs more than inference. Discrete GPU VRAM is separate from RAM.
+```json
+{
+  "status": "CONFLICT",
+  "claims": [
+    {
+      "text": "One document specifies a reimbursement limit of PKR 15,000.",
+      "citations": ["C1"]
+    },
+    {
+      "text": "Another document specifies a reimbursement limit of PKR 20,000.",
+      "citations": ["C2"]
+    }
+  ],
+  "missing_info": "The supplied documents contain incompatible reimbursement limits. Their applicable authority and effective dates must be established."
+}
+```
+
+These examples illustrate the output contract, not measured model performance.
+
+## Project architecture
+
+AuditQwen separates document retrieval from evidence-based generation.
+
+```text
+          Enterprise Documents
+                   |
+                   v
+          Document Ingestion
+                   |
+                   v
+        Extraction & Chunking
+                   |
+                   v
+          Embedding Model
+                   |
+                   v
+             Vector DB
+                   |
+                   v
+             Retrieval
+                   |
+                   v
+          Retrieved Context
+                   |
+                   v
+            AuditQwen-4B
+                   |
+          +--------+--------+
+          |        |        |
+          v        v        v
+        ANSWER   ABSTAIN  CONFLICT
+          |
+          v
+     Claims + Citations
+```
+
+The RAG application provides the document-processing and retrieval infrastructure. AuditQwen handles evidence-grounded decision-making over the retrieved context.
+
+Retrieval quality and generation quality are evaluated separately.
+
+## Model
+
+| Property | Configuration |
+|---|---|
+| Base model | Qwen/Qwen3-4B |
+| Training implementation | Unsloth |
+| Fine-tuning | LoRA / QLoRA |
+| Training precision | FP16 |
+| Training stages | SFT followed by GRPO |
+| Model size | 4B parameters |
+| Primary task | Evidence-grounded enterprise question answering |
+| Output | Structured JSON |
+| Primary hardware | NVIDIA Tesla T4 |
+
+The released adapter requires its compatible base model.
+
+## Training pipeline
+
+AuditQwen uses two training stages.
+
+### Stage 1 — Supervised Fine-Tuning
+
+SFT teaches the model the required output format, evidence-grounded response behavior, and three-way decision framework.
+
+Recorded configuration:
+
+| Parameter | Value |
+|---|---:|
+| Training examples | 180 |
+| Epochs | 5 |
+| LoRA rank | 16 |
+| LoRA alpha | 16 |
+| Learning rate | 0.0002 |
+| Effective batch size | 16 |
+| Training precision | FP16 |
+| Global steps | 60 |
+| Training time | 521.13 seconds |
+
+### Stage 2 — Group Relative Policy Optimization
+
+GRPO further optimizes model responses using multiple sampled generations and a reward-based training objective.
+
+Recorded configuration:
+
+| Parameter | Value |
+|---|---:|
+| Training prompts | 450 |
+| Training steps | 300 |
+| Generations per prompt | 4 |
+| Learning rate | 0.000005 |
+| Optimization | GRPO |
+| Loss configuration | DAPO |
+| Starting checkpoint | SFT checkpoint-36 |
+| Training precision | FP16 |
+| Training time | 3439.57 seconds |
+
+The full-audit reward configuration considers structured-output validity, factual and decision behavior, citation alignment, and conciseness.
+
+See the training notebooks and configuration files for implementation details.
+
+## Repository structure
+
+```text
+AuditQwen-4B/
+│
+├── configs/
+│   ├── base_models.yaml
+│   └── training_config.yaml
+│
+├── data/
+│   ├── sft/
+│   ├── grpo/
+│   └── evaluation/
+│
+├── notebooks/
+│   ├── auditqwen_sft.ipynb
+│   ├── auditqwen_grpo.ipynb
+│   └── auditqwen_evaluation.ipynb
+│
+├── model/
+│   ├── sft/
+│   └── grpo/
+│
+├── rag/
+│   ├── ingestion/
+│   ├── retrieval/
+│   ├── generation/
+│   └── evaluation/
+│
+├── frontend/
+│   └── streamlit_app.py
+│
+├── docs/
+│   ├── architecture.md
+│   ├── dataset_card.md
+│   └── evaluation_protocol.md
+│
+├── tests/
+│
+├── requirements.txt
+├── README.md
+└── LICENSE
+```
+
+*This is the proposed logical structure. Update it to match the actual repository before publishing.*
+
+## Run AuditQwen
+
+### Requirements
+
+- Python 3.10 or later, subject to dependency compatibility.
+- PyTorch.
+- Transformers.
+- PEFT.
+- An environment capable of loading the selected base model and adapter.
+- Ollama or another supported inference backend if using the local RAG application.
+
+### Load the model
+
+The model is distributed as a LoRA adapter.
+
+```python
+import torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+from peft import PeftModel
+
+base_model = "unsloth/Qwen3-4B-bnb-4bit"
+adapter_model = "YOUR_USERNAME/AuditQwen-4B"
+
+tokenizer = AutoTokenizer.from_pretrained(base_model)
+
+model = AutoModelForCausalLM.from_pretrained(
+    base_model,
+    torch_dtype=torch.float16,
+    device_map="auto"
+)
+
+model = PeftModel.from_pretrained(
+    model,
+    adapter_model
+)
+
+model.eval()
+```
+
+Replace the adapter identifier with the published repository and use the validated inference configuration.
+
+### Run the RAG application
+
+The application combines enterprise document ingestion, retrieval, and AuditQwen inference.
 
 ```bash
-python scripts/memory_calc.py --params 1.7 --bits 4 --context 4096
-python scripts/memory_calc.py --params 1.7 --bits 4 --context 2048 --train
+pip install -r requirements.txt
 ```
 
-## Choose your tool
+Start the backend using the repository's configured API entry point, then launch the frontend:
 
-| Tool | Choose it for |
-| --- | --- |
-| [Unsloth](paths/nvidia-gpu/) | The default NVIDIA and free-notebook training path |
-| [MLX-LM](paths/apple-silicon/) | Training and inference on Apple Silicon |
-| [LLaMA-Factory](tools/llama-factory/) | A training web UI or configurable CLI |
-| [ms-swift](tools/ms-swift/) | Qwen workflows and the ModelScope ecosystem |
-| [Axolotl](tools/axolotl/) | YAML-driven GPU training |
-| [TRL + PEFT](tools/trl-peft/) | Learning the Python training pieces |
-| [Ollama, llama.cpp, LM Studio](guides/06-run-locally.md) | Running your exported model locally |
-| [vLLM](guides/06-run-locally.md) | Serving on a GPU machine |
+```bash
+streamlit run frontend/streamlit_app.py
+```
 
-See the [decision tree and comparison](guides/choose-your-tool.md).
+Refer to the application documentation for environment variables, backend configuration, and supported document formats.
 
-## Recipes
+## Evaluation
 
-| Recipe | Task |
-| --- | --- |
-| [Commit message writer](recipes/commit-message-writer/) | Turn a diff into a short conventional commit |
-| [JSON extractor](recipes/json-extractor/) | Extract typed fields from a request |
-| [SQL generator](recipes/sql-generator/) | Write a read-only query for a supplied schema |
-| [Support bot from docs](recipes/support-bot-from-docs/) | Answer from a policy and abstain when it is silent |
+AuditQwen is evaluated across multiple dimensions of evidence-grounded reliability.
 
-Each includes 60 original MIT-licensed examples: 40 for training, 10 for validation and 10 for held-out evaluation.
+| Evaluation dimension | What it measures |
+|---|---|
+| Schema validity | Whether the response follows the required JSON structure |
+| Status accuracy | Correct ANSWER, ABSTAIN, or CONFLICT classification |
+| Status Macro-F1 | Class-balanced decision performance |
+| Citation F1 | Agreement with expected citation identifiers |
+| Fact accuracy | Correctness of required answer facts |
+| Abstention behavior | Whether the model appropriately declines unsupported questions |
+| Conflict recognition | Whether genuine conflicts are identified |
+| Truncation rate | Incomplete responses due to generation limits |
+| Inference efficiency | Runtime and token throughput |
 
-## Community showcase
+Citation identifier matching is not equivalent to semantic citation faithfulness. Claim-level evidence support requires separate validation.
 
-<!-- SHOWCASE:START -->
+### Preliminary base-model results
 
-No submissions yet. Be the first to share a model you trained and ran locally.
+The following are development results for the un-finetuned Qwen3-4B model on the 140-example development set.
 
-<!-- SHOWCASE:END -->
+| Metric | 512 tokens | 1024 tokens | 2048 tokens |
+|---|---:|---:|---:|
+| Schema validity | 86.43% | 95.71% | 97.14% |
+| Status accuracy | 85.00% | 94.29% | 95.71% |
+| Status Macro-F1 | 92.97 | 96.58 | 97.08 |
+| Citation F1 | 80.00% | 92.38% | 94.29% |
+| Fact strict | 59.72% | 69.44% | 69.44% |
+| Fact normalized | 68.06% | 81.94% | 81.94% |
+| AllPass normalized | 82.14% | 89.29% | 89.29% |
+| Truncation | 13.57% | 4.29% | 2.86% |
 
-[All community models](showcase/README.md). Fine-tuned something? [Add it to the showcase](showcase/README.md#submit-your-model).
+These results demonstrate the impact of generation budgets on structured-output performance. They are development-set measurements, not independent final-test results or evidence of GRPO improvements.
 
-## Qwen Local Hackathon 2026
+### Research questions
 
-A free online build week organized by **Qwen Pakistan**, 23 to 29 November 2026. Kickoff: Monday 23 November on Microsoft Teams. Fine-tune, quantize, or run a small Qwen model locally. Any one counts.
+The research investigates:
 
-**Submit by Saturday 28 November, 23:59 PKT (18:59 UTC).** Results: Sunday 29 November. [Rules, judging and submission steps](showcase/qwen-local-hackathon-2026/).
+1. Does multi-objective GRPO improve evidence-grounded reliability compared with SFT and appropriate baselines?
+2. How do generation-token budgets affect answering, abstention, and conflict recognition?
+3. How does quantization affect evidence-grounded reliability in small language models?
+4. Can models reliably distinguish insufficient evidence from genuinely conflicting evidence?
 
-## Contributors
+Controlled comparisons and independent evaluation are required to establish the answers.
 
-<!-- ALL-CONTRIBUTORS:START - Do not remove or modify this section -->
-[M Junaid](https://github.com/junaiddshaukat) maintains this project. Contributions include code, recipes, documentation, testing and community models. [Join in](CONTRIBUTING.md).
-<!-- ALL-CONTRIBUTORS:END -->
+## Hardware and reproducibility
 
-## Credits
+The training pipeline targets resource-constrained GPU environments.
 
-Built for the community by M Junaid, Qwen Ambassador and organizer of **Qwen Pakistan**. An independent community resource.
+| Environment | Intended use |
+|---|---|
+| Google Colab T4 | Fine-tuning and experiments |
+| Kaggle T4 | Fine-tuning and experiments |
+| Local GPU | Inference and experimentation |
+| CPU / local machine | Supported inference configurations, subject to memory and speed constraints |
 
-Thanks to [Qwen](https://github.com/QwenLM), [Unsloth](https://github.com/unslothai/unsloth), [MLX](https://github.com/ml-explore/mlx-lm), [LLaMA-Factory](https://github.com/hiyouga/LLaMA-Factory), [ms-swift](https://github.com/modelscope/ms-swift), [Axolotl](https://github.com/axolotl-ai-cloud/axolotl), [TRL](https://github.com/huggingface/trl), [PEFT](https://github.com/huggingface/peft), [llama.cpp](https://github.com/ggml-org/llama.cpp), [Ollama](https://github.com/ollama/ollama), [LM Studio](https://lmstudio.ai/) and [vLLM](https://github.com/vllm-project/vllm).
+Recorded SFT and GRPO runs used NVIDIA Tesla T4 hardware.
 
-If this helped you train your first model, a star helps other people find it.
+Exact dependency versions, model revisions, dataset hashes, seeds, and training configurations should accompany reproducibility releases.
 
-[Work and testing report](PROJECT_REPORT.md) · [Maintainer notes](MAINTAINER_NOTES.md)
+## Limitations
+
+AuditQwen is an experimental research model, not a production-certified enterprise assistant.
+
+- Its answers depend on the evidence supplied to it.
+- Retrieval failures can prevent access to relevant documents.
+- Citation identifiers do not guarantee semantic support.
+- Synthetic training data may not represent real enterprise complexity.
+- Complex multi-hop reasoning and subtle document precedence remain challenging.
+- Performance can vary with context length, generation budget, and quantization.
+- Independent human-reviewed evaluation is still necessary.
+
+The model should not be used as an autonomous authority for legal, financial, medical, or other consequential decisions.
+
+## Hackathon
+
+Developed for the **Qwen Local Hackathon 2026**, organized by Qwen Pakistan.
+
+Project focus: making small language models more reliable when working with retrieved enterprise evidence.
+## License
+
+Add the selected project and adapter license after checking compatibility with the Qwen3 base model license and all distributed artifacts.
+
+## Acknowledgements
+
+- Qwen team for Qwen3.
+- Unsloth for efficient fine-tuning infrastructure.
+- Hugging Face for Transformers and PEFT.
+- Hugging Face TRL for GRPO tooling.
+- Qwen Pakistan and the Qwen Local Hackathon community.
+
+## Contact and contributions
+
+For questions, collaboration, and contributions, use the project's GitHub issue tracker.
+
+**AuditQwen-4B — Evidence before answers.**
