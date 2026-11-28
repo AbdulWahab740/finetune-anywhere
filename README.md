@@ -166,6 +166,8 @@ The RAG application provides the document-processing and retrieval infrastructur
 
 Retrieval quality and generation quality are evaluated separately.
 
+
+
 ## Model
 
 | Property | Configuration |
@@ -271,6 +273,31 @@ AuditQwen-4B/
 ```
 
 *This is the proposed logical structure. Update it to match the actual repository before publishing.*
+
+## Model Progression: Base vs SFT vs GRPO
+
+We evaluated AuditQwen across three stages to examine the impact of supervised fine-tuning and reinforcement learning.
+
+### Evaluation Results
+
+| Model | OOD Time | Schema Validity | Status Accuracy | Citation F1 | Multi-Hop Status Accuracy | Bad Citation Rate | ID-30 AllPass |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Base Qwen3-4B | 638s | 87.1% | 85.0% | 85.0% | 48.6% | 0.0% | 63.3% |
+| SFT-4B (ckpt-36) | 224s | 100.0% | 92.1% | 93.6% | 85.7% | 2.1% | 96.7% |
+| GRPO-4B (Full Audit) | 230s | 100.0% | 95.0% | 97.4% | 100.0% | 0.7% | 93.3% |
+
+### Key Observations
+
+- **Schema validity:** Both fine-tuned models achieved 100%.
+- **Status accuracy:** GRPO improved from 92.1% with SFT to 95.0%.
+- **Citation F1:** GRPO achieved 97.4%, compared with 93.6% for SFT.
+- **Multi-hop reasoning:** GRPO reached 100% status accuracy, compared with 85.7% for SFT.
+- **Inference time:** GRPO completed evaluation in 230 seconds, approximately 2.8× faster than the base model.
+- **ID evaluation:** SFT achieved 96.7% AllPass, compared with 93.3% for GRPO.
+
+These results suggest that GRPO improved several evidence-grounded evaluation dimensions, although improvements were not uniform across every metric.
+
+*Note: These are pre-date-normalization results. OOD-140 was used during development and should not be treated as an independent final test set.*
 
 ## Run AuditQwen
 
