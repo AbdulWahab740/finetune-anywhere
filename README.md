@@ -1,5 +1,12 @@
 # AuditQwen-4B
 
+## Model
+
+The fine-tuned AuditQwen-4B GRPO adapter is available on Hugging Face:
+
+[**AuditQwen-4B-GRPO-Full-Audit**](https://huggingface.co/abwahab07/auditqwen-4b-grpo-full-audit)
+
+The model is built on Qwen3-4B and fine-tuned using SFT followed by GRPO for evidence-grounded enterprise question answering, citation alignment, abstention, and conflict detection.
 ### Evidence-grounded enterprise RAG with small language models
 
 AuditQwen-4B is an experimental, fine-tuned Qwen3-4B model designed to make more reliable decisions when answering questions from enterprise documents.
