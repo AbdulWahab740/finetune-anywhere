@@ -293,7 +293,7 @@ from transformers import AutoTokenizer, AutoModelForCausalLM
 from peft import PeftModel
 
 base_model = "unsloth/Qwen3-4B-bnb-4bit"
-adapter_model = "YOUR_USERNAME/AuditQwen-4B"
+adapter_model = "abwahab07/auditqwen-4b-grpo-full-audit"
 
 tokenizer = AutoTokenizer.from_pretrained(base_model)
 
